@@ -1,0 +1,82 @@
+/*
+Notes:
+
+thread.getMessageCount();
+thread.getMessages();
+thread.getLastMessageDate(); // "Thu Apr 03 2025 12:30:18 GMT-0400 (Eastern Daylight Time)" 
+
+message.getDate(); // "Thu Apr 03 2025 12:30:18 GMT-0400 (Eastern Daylight Time)" 
+message.getFrom(); // "a@b.c"
+
+GmailThread{ GmailMessage }
+
+*/
+
+function iniLabel(labelName) {
+  let gLabel = GmailApp.getUserLabelByName(labelName);
+  if (!gLabel) {
+    gLabel = GmailApp.createLabel(labelName);
+  }
+  return gLabel;
+}
+
+function markThreadsToKeep() {
+  console.log('markThreadsToKeep() {');
+  let batchSize = 160;
+  let label_touched = iniLabel("script-touched");
+  let label_keep    = iniLabel("keep");
+  let searchQuery = "older_than:7d -in:trash -label:script-touched -is:important";
+  let threads = GmailApp.search(searchQuery, 0, batchSize);
+
+  if (threads.length === 0) {
+    console.log('No more threads to process.');
+    return;
+  }
+
+  for (let i = 0; i < threads.length; i++) {
+    let thread = threads[i];
+    console.log(''+ (i+1) + ': ' + thread.getFirstMessageSubject());
+    if (thread.isImportant()) {
+      thread.addLabel(label_keep);
+      console.log('Keep['+ (i+1) + '] '+thread.getLastMessageDate()+' \nGmailThread' + ': ' + thread.getFirstMessageSubject());
+    } else {
+      let messages = thread.getMessages();
+      for (let j = 0; j < messages.length; j++) {
+        let message = messages[j];
+        if (message.isStarred()) {
+          thread.addLabel(label_keep);
+          console.log('Keep['+ (i+1) + '] '+message.getDate()+' \nFrom: '+message.getFrom()+'GmailMessage' + ': ' + thread.getFirstMessageSubject());
+          break;
+        }
+      }
+    }
+    thread.addLabel(label_touched);
+  }
+  console.log('}');
+}
+
+function cleanOldMail() {
+  console.log('cleanOldMail() {');
+  let batchSize = 100;
+  //let searchQuery = "older_than:7d -is:starred -is:important -label:keep";
+  let searchQuery = "older_than:7d label:script-touched -label:keep -is:starred -is:important";
+  let threads = GmailApp.search(searchQuery, 0, batchSize);
+
+  if (threads.length === 0) {
+    console.log('No matching threads found to move today.');
+    return;
+  }
+
+  //threads.forEach(thread => console.log('Targeted: ' + thread.getFirstMessageSubject()));
+
+  GmailApp.moveThreadsToTrash(threads);
+  console.log('Successfully moved ' + threads.length + ' threads to the trash at ' + new Date());
+  console.log('}');
+}
+
+function main() {
+  console.log('main() {');
+  markThreadsToKeep();
+  cleanOldMail();
+  console.log('}');
+}
